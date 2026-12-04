@@ -58,13 +58,21 @@ interface Chosen {
   tags: string[];
 }
 
-/** Share one cached scan across all vanity URLs, including their first visits. */
+/** Keep the membership test in memory on warm banner instances. */
 async function registeredLoginKeys(): Promise<Set<string> | null> {
   "use cache";
   cacheTag(REGISTERED_LOGINS_CACHE_TAG);
-  cacheLife({ revalidate: CACHE.bannerPro.edge, expire: CACHE.banner.edge });
-  const names = await getStore().listLoginKeys?.();
+  cacheLife({ stale: 60, revalidate: 60, expire: 120 });
+  const names = await scanRegisteredLoginKeys();
   return names ? new Set(names) : null;
+}
+
+/** Share one scan across banner instances, including cold starts. */
+async function scanRegisteredLoginKeys(): Promise<string[] | null> {
+  "use cache: remote";
+  cacheTag(REGISTERED_LOGINS_CACHE_TAG);
+  cacheLife({ revalidate: CACHE.bannerPro.edge, expire: CACHE.banner.edge });
+  return (await getStore().listLoginKeys?.()) ?? null;
 }
 
 /**
