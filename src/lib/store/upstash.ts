@@ -8,6 +8,7 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import {
+  LOGIN_KEY_PREFIX,
   type RateLimitOutcome,
   type RateLimitRule,
   type Store,
@@ -68,6 +69,22 @@ export class UpstashStore implements Store {
     return this.run(() =>
       this.redis.mget<unknown[]>(...keys.map((key) => this.k(key))),
     );
+  }
+
+  async listLoginKeys(): Promise<string[] | null> {
+    const match = `${this.k(LOGIN_KEY_PREFIX).replace(/[\\*?[\]]/g, "\\$&")}*`;
+    let cursor = "0";
+    const names: string[] = [];
+    // COUNT is a hint. Bound the work even if the keyspace grows under traffic.
+    for (let page = 0; page < 8; page++) {
+      const [next, keys] = await this.run(() =>
+        this.redis.scan(cursor, { match, count: 1000 }),
+      );
+      names.push(...keys.map((key) => key.slice(this.namespace.length)));
+      if (next === "0") return names;
+      cursor = next;
+    }
+    return null;
   }
 
   async set(

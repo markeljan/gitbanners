@@ -21,7 +21,11 @@ import {
 } from "@/lib/auth/session";
 import { countBanners } from "@/lib/db/banners";
 import { deleteUser, getUser } from "@/lib/db/users";
-import { entityCacheTag, PRIVATE_NO_STORE } from "@/lib/http/cache-headers";
+import {
+  entityCacheTag,
+  PRIVATE_NO_STORE,
+  REGISTERED_LOGINS_CACHE_TAG,
+} from "@/lib/http/cache-headers";
 import { methodGuards, unavailable } from "@/lib/http/problem";
 import { entitlementsFor, FREE, getProStatus } from "@/lib/pro";
 import { StoreUnavailableError } from "@/lib/store";
@@ -106,6 +110,7 @@ export async function DELETE(request: Request): Promise<Response> {
     for (const id of bannerIds) {
       revalidateTag(entityCacheTag("saved", id), { expire: 0 });
     }
+    revalidateTag(REGISTERED_LOGINS_CACHE_TAG, { expire: 0 });
     revalidateTag(entityCacheTag("owner", user.login), { expire: 0 });
     return new Response(null, { status: 204 });
   });

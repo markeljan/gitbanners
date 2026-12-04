@@ -832,6 +832,16 @@ async function accountSuite({ mock }: Context): Promise<void> {
       notMine.status === 422 &&
         (await notMine.json()).code === "default_not_own_profile",
     );
+    const vanityPath = `/${bannerBody.target.login}.svg`;
+    const savedTag = `gb:saved:${created[2]}`;
+    const vanityBefore = await send(jar, vanityPath);
+    check(
+      "vanity image has no saved banner before choosing a default",
+      vanityBefore.status === 200 &&
+        !(vanityBefore.headers.get("vercel-cache-tag") ?? "").includes(
+          savedTag,
+        ),
+    );
     const makeDefault = await send(jar, `/api/banners/${created[2]}`, {
       method: "PATCH",
       ...json({ isDefault: true }),
@@ -840,6 +850,12 @@ async function accountSuite({ mock }: Context): Promise<void> {
       "Pro: set the default banner",
       makeDefault.status === 200 &&
         (await makeDefault.json()).banner.isDefault === true,
+    );
+    const vanityAfter = await send(jar, `${vanityPath}?download=1`);
+    check(
+      "choosing a default invalidates a cached vanity miss",
+      vanityAfter.status === 200 &&
+        (vanityAfter.headers.get("vercel-cache-tag") ?? "").includes(savedTag),
     );
     const foreignDefault = await send(jar, "/api/banners", {
       method: "POST",
@@ -880,6 +896,14 @@ async function accountSuite({ mock }: Context): Promise<void> {
       "clear the default",
       cleared.status === 200 &&
         (await cleared.json()).banner.isDefault === false,
+    );
+    const vanityCleared = await send(jar, vanityPath);
+    check(
+      "clearing a default removes it from the vanity image",
+      vanityCleared.status === 200 &&
+        !(vanityCleared.headers.get("vercel-cache-tag") ?? "").includes(
+          savedTag,
+        ),
     );
 
     const extra: string[] = [];
@@ -1499,6 +1523,20 @@ async function runVariant(variant: Variant, workDir: string): Promise<void> {
 
   try {
     server = await startNext(env, log);
+    if (shim) {
+      const jar = new Jar();
+      const before = shim.requests.length;
+      const first = await send(jar, "/torvalds.svg");
+      const afterFirst = shim.requests.length;
+      const second = await send(jar, "/markeljan.svg");
+      check(
+        "different unregistered vanity URLs share one Redis scan",
+        first.status === 200 &&
+          second.status === 200 &&
+          afterFirst === before + 1 &&
+          shim.requests.length === afterFirst,
+      );
+    }
     const context: Context = { mock, secret };
     if (variant === "unconfigured") await unconfiguredSuite(context);
     else await accountSuite(context);
@@ -1516,6 +1554,18 @@ async function runVariant(variant: Variant, workDir: string): Promise<void> {
       );
     }
     if (shim) {
+      const commandsBefore = shim.requests.length;
+      const jar = new Jar();
+      const catalog = await send(jar, "/api/v1/options");
+      const missing = await send(jar, "/api/v1/unknown");
+      check(
+        "public API requests use rate limits without sending Redis commands",
+        catalog.status === 200 &&
+          missing.status === 404 &&
+          Boolean(catalog.headers.get("ratelimit")) &&
+          Boolean(missing.headers.get("ratelimit")) &&
+          shim.requests.length === commandsBefore,
+      );
       const redis = new Redis({ url: shim.url, token: shim.token });
       const keys = await redis.keys("*");
       check(

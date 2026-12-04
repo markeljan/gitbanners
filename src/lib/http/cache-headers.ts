@@ -42,6 +42,9 @@ export const CACHE = {
 
 const TAG_MAX_BYTES = 256;
 
+/** Public vanity images share the cached list of registered login keys. */
+export const REGISTERED_LOGINS_CACHE_TAG = "gb:registered-logins";
+
 /** Cache tag for everything derived from one GitHub owner or repository. */
 export function entityCacheTag(
   kind: "owner" | "repo" | "saved",

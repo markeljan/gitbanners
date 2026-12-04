@@ -22,7 +22,10 @@ import {
   toBannerView,
   updateBanner,
 } from "@/lib/db/banners";
-import { entityCacheTag } from "@/lib/http/cache-headers";
+import {
+  entityCacheTag,
+  REGISTERED_LOGINS_CACHE_TAG,
+} from "@/lib/http/cache-headers";
 import { methodGuards, notFound, notOwnProfile } from "@/lib/http/problem";
 import { getEntitlements, proRequired } from "@/lib/pro";
 
@@ -109,6 +112,7 @@ export async function PATCH(
         if (!(await setDefaultBanner(user, wanted ? id : null))) {
           return loginChanged();
         }
+        revalidateTag(REGISTERED_LOGINS_CACHE_TAG, { expire: 0 });
         defaultId = wanted ? id : null;
       }
 

@@ -68,6 +68,9 @@ export interface Store {
   get(key: string): Promise<unknown>;
   /** Several documents in one round trip, in the order of `keys`. */
   mget(keys: readonly string[]): Promise<unknown[]>;
+
+  /** Optional bounded scan of login index keys. `null` means it did not finish. */
+  listLoginKeys?(): Promise<string[] | null>;
   /**
    * Values must be objects: the Upstash client JSON-parses replies, so a bare
    * `"123"` would come back as the number 123.
@@ -121,10 +124,12 @@ export function loginKey(login: string): string {
   return login.toLowerCase();
 }
 
+export const LOGIN_KEY_PREFIX = "login:";
+
 /** The single place key names are spelled, so the schema above cannot drift. */
 export const keys = {
   user: (id: string) => `user:${id}`,
-  login: (login: string) => `login:${loginKey(login)}`,
+  login: (login: string) => `${LOGIN_KEY_PREFIX}${loginKey(login)}`,
   pro: (id: string) => `pro:${id}`,
   banner: (id: string) => `banner:${id}`,
   userBanners: (userId: string) => `user:${userId}:banners`,
