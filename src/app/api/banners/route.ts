@@ -23,7 +23,10 @@ import {
   setDefaultBanner,
   toBannerView,
 } from "@/lib/db/banners";
-import { entityCacheTag } from "@/lib/http/cache-headers";
+import {
+  entityCacheTag,
+  REGISTERED_LOGINS_CACHE_TAG,
+} from "@/lib/http/cache-headers";
 import { forbidden, methodGuards, notOwnProfile } from "@/lib/http/problem";
 import { getEntitlements, proRepoSlug, proRequired } from "@/lib/pro";
 
@@ -101,6 +104,7 @@ export async function POST(request: Request): Promise<Response> {
           await deleteBanner(user, banner.id);
           return loginChanged();
         }
+        revalidateTag(REGISTERED_LOGINS_CACHE_TAG, { expire: 0 });
         revalidateTag(entityCacheTag("owner", user.login), { expire: 0 });
       }
       return Response.json(

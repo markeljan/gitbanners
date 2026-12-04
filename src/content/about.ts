@@ -62,7 +62,7 @@ export const about: ContentPage = {
           type: "list",
           items: [
             "The site and the image renderer run on Vercel, with functions in Washington, D.C.",
-            "Accounts, saved banners and rate limits are kept in an Upstash Redis database in the US East region.",
+            "Accounts, saved banners and account rate limits are kept in an Upstash Redis database in the US East region.",
             "Banners are drawn on the server and cached at the edge, so a page that embeds one does not wait for GitHub.",
           ],
         },

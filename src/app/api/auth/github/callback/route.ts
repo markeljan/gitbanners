@@ -6,6 +6,7 @@
  * user started from; failures add `?auth_error=<code>` (the codes are listed
  * at `AuthError` in `src/lib/auth/env.ts`).
  */
+import { revalidateTag } from "next/cache";
 import type { NextRequest } from "next/server";
 import {
   type AuthError,
@@ -21,6 +22,7 @@ import {
   timingSafeEqual,
 } from "@/lib/auth/github";
 import { completeSignIn, consumeSignInCookie } from "@/lib/auth/session";
+import { REGISTERED_LOGINS_CACHE_TAG } from "@/lib/http/cache-headers";
 import { methodGuards } from "@/lib/http/problem";
 import { clientIp, limit } from "@/lib/ratelimit";
 
@@ -105,6 +107,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     });
     const profile = await fetchGitHubUser(accessToken);
     const { pro } = await completeSignIn(profile, { accessToken });
+    revalidateTag(REGISTERED_LOGINS_CACHE_TAG, { expire: 0 });
     return backTo(withProCheck(tx.returnTo, pro), undefined);
   } catch (error) {
     const reason =

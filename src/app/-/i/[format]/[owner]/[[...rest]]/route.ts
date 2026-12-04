@@ -12,6 +12,7 @@
  * The answer is always an image and always `200`: unknown targets and
  * upstream failures are drawn as cards (see `@/lib/render/respond`).
  */
+import { cacheLife, cacheTag } from "next/cache";
 import type { NextRequest } from "next/server";
 import {
   type BannerOptions,
@@ -22,7 +23,11 @@ import {
   QUERY_KEYS,
 } from "@/lib/banner";
 import { getDefaultBanner } from "@/lib/db/banners";
-import { CACHE, entityCacheTag } from "@/lib/http/cache-headers";
+import {
+  CACHE,
+  entityCacheTag,
+  REGISTERED_LOGINS_CACHE_TAG,
+} from "@/lib/http/cache-headers";
 import { methodNotAllowed, notFound } from "@/lib/http/problem";
 import { getEntitlements } from "@/lib/pro";
 import { renderBanner, renderMessage } from "@/lib/render/banner";
@@ -32,7 +37,7 @@ import {
   parseScale,
   targetCacheTags,
 } from "@/lib/render/respond";
-import { storeIsDurable } from "@/lib/store";
+import { getStore, keys, storeIsDurable } from "@/lib/store";
 
 interface Context {
   params: Promise<{ format: string; owner: string; rest?: string[] }>;
@@ -53,6 +58,15 @@ interface Chosen {
   tags: string[];
 }
 
+/** Share one cached scan across all vanity URLs, including their first visits. */
+async function registeredLoginKeys(): Promise<Set<string> | null> {
+  "use cache";
+  cacheTag(REGISTERED_LOGINS_CACHE_TAG);
+  cacheLife({ revalidate: CACHE.bannerPro.edge, expire: CACHE.banner.edge });
+  const names = await getStore().listLoginKeys?.();
+  return names ? new Set(names) : null;
+}
+
 /**
  * The banner a Pro user chose for their bare vanity URL (`/{login}.svg`).
  * `null` for everyone else, and whenever the store cannot be asked: the
@@ -61,6 +75,9 @@ interface Chosen {
 async function vanityDefault(login: string): Promise<Chosen | null> {
   try {
     if (!storeIsDurable()) return null;
+    const registered = await registeredLoginKeys();
+    if (registered && !registered.has(keys.login(login))) return null;
+    // When the scan is unavailable, fall back to the existing point lookup.
     const found = await getDefaultBanner(login);
     const banner = found?.banner;
     if (!found || !banner) return null;

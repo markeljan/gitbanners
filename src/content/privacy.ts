@@ -133,7 +133,7 @@ export const privacy: ContentPage = {
             ],
             [
               "Upstash",
-              "The Redis database for accounts, saved banners, cached GitHub data and rate limit counters.",
+              "The Redis database for accounts, saved banners and account rate limit counters. GitHub data is cached here if durable snapshots are enabled.",
               "US East",
             ],
             [

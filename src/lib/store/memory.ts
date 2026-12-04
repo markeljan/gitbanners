@@ -57,11 +57,8 @@ export class MemoryStore implements Store {
   /** Keys of `docs` that have a TTL, oldest write first. */
   private readonly expiring = new Set<string>();
   private readonly zsets = new Map<string, Map<string, number>>();
-  /** Rate-limit buckets. Never persisted. */
-  private readonly windows = new Map<
-    string,
-    { count: number; expiresAt: number }
-  >();
+  /** Rate-limit buckets, oldest update first. Never persisted. */
+  private readonly windows = new Map<string, number>();
   private loaded: Promise<void> | undefined;
   private writing: Promise<void> = Promise.resolve();
   private lastSweep = 0;
@@ -140,19 +137,18 @@ export class MemoryStore implements Store {
     const current = `${rule.name}:${identifier}:${bucket}`;
     const previous = `${rule.name}:${identifier}:${bucket - 1}`;
     const carried = Math.floor(
-      (1 - (now % windowMs) / windowMs) *
-        (this.windows.get(previous)?.count ?? 0),
+      (1 - (now % windowMs) / windowMs) * (this.windows.get(previous) ?? 0),
     );
-    const used = this.windows.get(current)?.count ?? 0;
+    const used = this.windows.get(current) ?? 0;
     const reset = (bucket + 1) * windowMs;
     if (carried + used >= rule.limit) {
       return { success: false, limit: rule.limit, remaining: 0, reset };
     }
-    this.windows.set(current, { count: used + 1, expiresAt: reset + windowMs });
+    this.windows.delete(current);
+    this.windows.set(current, used + 1);
     if (this.windows.size > MAX_RATE_LIMIT_BUCKETS) {
-      for (const [key, value] of this.windows) {
-        if (value.expiresAt < now) this.windows.delete(key);
-      }
+      const oldest = this.windows.keys().next();
+      if (!oldest.done) this.windows.delete(oldest.value);
     }
     return {
       success: true,

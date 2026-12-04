@@ -6,9 +6,17 @@
  *   RateLimit-Policy: "api";q=120;w=60
  *   RateLimit: "api";r=119;t=18
  *
- * The counting itself is done by the store: Lua on Upstash, a Map in memory.
+ * Public requests use per-instance counters. Account limits use the account
+ * store so they are shared across instances when Redis is configured.
  */
 import { getStore, type RateLimitRule, type Store } from "@/lib/store";
+import { MemoryStore } from "@/lib/store/memory";
+
+const runtime = globalThis as typeof globalThis & {
+  __gbPublicLimiter?: MemoryStore;
+};
+runtime.__gbPublicLimiter ??= new MemoryStore();
+const publicLimiter = runtime.__gbPublicLimiter;
 
 /**
  * Every limit the app enforces, by name. The name is part of the Redis key
@@ -59,7 +67,10 @@ function policyHeader(rule: RateLimitRule): string {
 export async function limit(
   policy: PolicyName,
   identifier: string,
-  store: Store = getStore(),
+  store: Store = (policy === "api" || policy === "search") &&
+  identifier.startsWith("ip:")
+    ? publicLimiter
+    : getStore(),
 ): Promise<LimitResult> {
   const rule = POLICIES[policy];
   const open: LimitResult = {

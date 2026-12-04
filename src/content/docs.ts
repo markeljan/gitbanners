@@ -592,7 +592,7 @@ export const docs: ContentPage = {
       blocks: [
         {
           type: "p",
-          text: "Requests are counted per client IP address, in short windows. An IPv6 client is counted as its /64 network.",
+          text: "Each server instance counts requests by client IP address in short windows. An IPv6 client is counted as its /64 network. Public quota counters can differ across instances.",
         },
         {
           type: "table",
