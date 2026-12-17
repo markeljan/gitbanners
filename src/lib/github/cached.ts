@@ -14,13 +14,15 @@ import "server-only";
  *   function, so `/Vercel` and `/vercel` share one entry. Invalid input never
  *   reaches the cache.
  * - cacheLife: the `github` profile from next.config.ts (stale 300 s,
- *   revalidate 900 s, expire 1 day) for results. `minutes` (revalidate 60 s)
- *   for "not found", so a login registered a minute ago shows up soon, and
+ *   revalidate 900 s, expire 1 day) for results. `missing` (revalidate
+ *   300 s, the snapshot's negative lifetime) for "not found", so a login
+ *   registered a few minutes ago shows up soon. `minutes` (revalidate 60 s)
  *   for entities whose weekly statistics GitHub was still computing, so the
- *   chart appears a minute later instead of a quarter of an hour later.
- *   Only the first of those runs asks GitHub again: `withSnapshot` grants
- *   one quick re-check, and while the statistics stay missing the later runs
- *   are answered from the snapshot until the normal refresh is due.
+ *   chart appears a minute later instead of a quarter of an hour later, but
+ *   only until `withSnapshot`'s one quick re-check has happened: while the
+ *   statistics stay missing after it, the entry lives as long as any other.
+ *   (A repository GitHub never finishes computing used to be re-cached, and
+ *   its pages re-rendered, every minute for as long as anyone looked.)
  *   Never anything shorter-lived than `minutes`: such an entry cannot be
  *   prerendered and turns `ensureStatic` routes into HTTP 500.
  * - cacheTag: `owner:{login}` / `repo:{owner}/{name}` (lower-case), plus the
@@ -66,7 +68,7 @@ import {
   type Suggestion,
 } from "./schema";
 import { parseSearchQuery, searchGitHub, searchQueryKey } from "./search";
-import { withSnapshot } from "./snapshot";
+import { withSnapshotResult } from "./snapshot";
 import { hasGitHubToken } from "./token";
 
 /** Seconds a snapshot counts as fresh: the `github` profile's `revalidate`. */
@@ -97,13 +99,27 @@ const isPending = (entity: Entity | null): boolean =>
  */
 const scope = (): string => (hasGitHubToken() ? "" : "anonymous:");
 
+/**
+ * Sets the cacheLife profile of an entity result. `minutes` only while a provisional
+ * value still has its one quick re-check ahead: after it the snapshot answers
+ * every reload until the normal refresh is due, so a one-minute entry would
+ * only rewrite the same value (a runtime cache write, and an ISR write of
+ * every page drawn from it) sixty times an hour. "Not found" follows the
+ * snapshot's negative lifetime (`missing`, five minutes) for the same reason.
+ */
+function setLifetime(entity: Entity | null, recheckDue: boolean): void {
+  if (entity === null) cacheLife("missing");
+  else if (recheckDue && isPending(entity)) cacheLife("minutes");
+  else cacheLife("github");
+}
+
 async function cachedOwner(
   login: string,
   year: number | null,
 ): Promise<Owner | null> {
   "use cache: remote";
   cacheTag(`owner:${login}`, entityCacheTag("owner", login));
-  const owner = await withSnapshot(
+  const { value: owner, recheckDue } = await withSnapshotResult(
     `${scope()}owner:${login}:${year ?? "recent"}`,
     () => fetchOwner(login, { year }),
     {
@@ -114,15 +130,14 @@ async function cachedOwner(
       inherit: inheritOwner,
     },
   );
-  if (owner === null || isPending(owner)) cacheLife("minutes");
-  else cacheLife("github");
+  setLifetime(owner, recheckDue);
   return owner;
 }
 
 async function cachedOwnerPreview(login: string): Promise<Owner | null> {
   "use cache: remote";
   cacheTag(`owner:${login}`, entityCacheTag("owner", login));
-  const owner = await withSnapshot(
+  const { value: owner, recheckDue } = await withSnapshotResult(
     `${scope()}owner-preview:${login}`,
     () => fetchOwnerPreview(login),
     {
@@ -132,8 +147,7 @@ async function cachedOwnerPreview(login: string): Promise<Owner | null> {
       accept: isOwner,
     },
   );
-  if (owner === null || isPending(owner)) cacheLife("minutes");
-  else cacheLife("github");
+  setLifetime(owner, recheckDue);
   return owner;
 }
 
@@ -141,7 +155,7 @@ async function cachedRepo(owner: string, name: string): Promise<Repo | null> {
   "use cache: remote";
   const slug = `${owner}/${name}`;
   cacheTag(`repo:${slug}`, entityCacheTag("repo", slug));
-  const repo = await withSnapshot(
+  const { value: repo, recheckDue } = await withSnapshotResult(
     `${scope()}repo:${slug}`,
     () => fetchRepo(owner, name),
     {
@@ -152,15 +166,14 @@ async function cachedRepo(owner: string, name: string): Promise<Repo | null> {
       inherit: inheritRepo,
     },
   );
-  if (repo === null || isPending(repo)) cacheLife("minutes");
-  else cacheLife("github");
+  setLifetime(repo, recheckDue);
   return repo;
 }
 
 async function cachedSuggestions(query: string): Promise<Suggestion[]> {
   "use cache: remote";
   cacheTag("search");
-  const suggestions = await withSnapshot(
+  const { value: suggestions } = await withSnapshotResult(
     `${scope()}search:${query}`,
     () => searchGitHub(query),
     {
@@ -169,7 +182,7 @@ async function cachedSuggestions(query: string): Promise<Suggestion[]> {
       accept: isSuggestions,
     },
   );
-  if (suggestions.length === 0) cacheLife("minutes");
+  if (suggestions.length === 0) cacheLife("missing");
   else cacheLife("github");
   return suggestions;
 }

@@ -132,10 +132,16 @@ export function createMemorySnapshotStore(
   };
 }
 
+/** One load in flight; callers of one key agree on its type. */
+interface InFlight {
+  result: Promise<SnapshotResult<unknown>>;
+  value: Promise<unknown>;
+}
+
 interface SharedState {
   store: SnapshotStore;
   /** Loads in flight, so concurrent callers of one key share one fetch. */
-  inFlight: Map<string, Promise<unknown>>;
+  inFlight: Map<string, InFlight>;
 }
 
 const SHARED_KEY = Symbol.for("gitbanners.github.snapshot");
@@ -210,11 +216,24 @@ function servesStale(error: unknown): boolean {
   );
 }
 
+/** What {@link withSnapshotResult} hands back. */
+export interface SnapshotResult<T> {
+  value: T;
+  /**
+   * True only for a provisional value whose one quick re-check is still to
+   * come (see {@link SnapshotOptions.provisional}). Callers that cache the
+   * value themselves should keep it briefly only then: once the re-check has
+   * happened, the snapshot answers every load until `freshFor` is up, so a
+   * shorter outer lifetime only rewrites the same value again and again.
+   */
+  recheckDue: boolean;
+}
+
 async function resolve<T>(
   key: string,
   load: () => Promise<T>,
   opts: SnapshotOptions<T>,
-): Promise<T> {
+): Promise<SnapshotResult<T>> {
   const now = opts.now ?? Date.now;
   const negativeFor = Math.min(opts.freshFor, NEGATIVE_FRESH_SECONDS);
 
@@ -240,7 +259,15 @@ async function resolve<T>(
     else if (!stored.rechecked && opts.provisional?.(value)) {
       freshFor = Math.min(freshFor, PROVISIONAL_FRESH_SECONDS);
     }
-    if (stored.ageSeconds < freshFor) return value;
+    if (stored.ageSeconds < freshFor) {
+      return {
+        value,
+        recheckDue:
+          value !== null &&
+          !stored.rechecked &&
+          (opts.provisional?.(value) ?? false),
+      };
+    }
   }
 
   let loaded: T;
@@ -261,7 +288,7 @@ async function resolve<T>(
           `[github] credential refused, serving a stored copy of ${key}`,
         );
       }
-      return stored.value;
+      return { value: stored.value, recheckDue: false };
     }
     throw error;
   }
@@ -286,7 +313,11 @@ async function resolve<T>(
     opts.provisional(loaded);
   const kept: Kept = { value: loaded, rechecked };
   await writeSnapshot(key, kept, loaded === null ? negativeFor : opts.staleFor);
-  return loaded;
+  return {
+    value: loaded,
+    recheckDue:
+      loaded !== null && !rechecked && (opts.provisional?.(loaded) ?? false),
+  };
 }
 
 /**
@@ -311,13 +342,43 @@ export function withSnapshot<T>(
   load: () => Promise<T>,
   opts: SnapshotOptions<T>,
 ): Promise<T> {
+  return share(key, load, opts).value as Promise<T>;
+}
+
+/**
+ * {@link withSnapshot}, plus whether a provisional value's quick re-check is
+ * still due, so a caller with its own cache can size that cache's lifetime.
+ */
+export function withSnapshotResult<T>(
+  key: string,
+  load: () => Promise<T>,
+  opts: SnapshotOptions<T>,
+): Promise<SnapshotResult<T>> {
+  return share(key, load, opts).result as Promise<SnapshotResult<T>>;
+}
+
+/**
+ * The load in flight for `key`, started if there is none. Every caller of
+ * one key gets the very same promise, so a failure has a handler as soon as
+ * the first caller awaits it.
+ */
+function share<T>(
+  key: string,
+  load: () => Promise<T>,
+  opts: SnapshotOptions<T>,
+): InFlight {
   const { inFlight } = shared();
   const pending = inFlight.get(key);
-  // Callers of one key agree on its type, so the shared promise is a T.
-  if (pending) return pending as Promise<T>;
-  const started = resolve(key, load, opts).finally(() => {
+  if (pending) return pending;
+  const result = resolve(key, load, opts).finally(() => {
     inFlight.delete(key);
   });
+  const started: InFlight = {
+    result,
+    value: result.then((settled) => settled.value),
+  };
+  // Neither promise may count as unhandled when only the other is awaited.
+  started.value.catch(() => {});
   inFlight.set(key, started);
   return started;
 }

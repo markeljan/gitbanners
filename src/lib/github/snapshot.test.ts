@@ -17,6 +17,7 @@ import {
   type SnapshotStore,
   setSnapshotStore,
   withSnapshot,
+  withSnapshotResult,
 } from "./snapshot";
 
 /** A clock the tests move by hand, in seconds. */
@@ -390,6 +391,46 @@ describe("withSnapshot", () => {
     expect(load).toHaveBeenCalledTimes(4);
 
     // Over half an hour: 4 loads instead of 30.
+  });
+
+  test("recheckDue is true only while the quick re-check is still to come", async () => {
+    const key = freshKey();
+    interface Repo {
+      activity: number[] | null;
+    }
+    const load = mock(async (): Promise<Repo> => ({ activity: null }));
+    const opts = options<Repo>({
+      provisional: (repo) => repo.activity === null,
+    });
+
+    // First load, and a read of it before the minute is up: re-check ahead.
+    expect((await withSnapshotResult(key, load, opts)).recheckDue).toBe(true);
+    advance(PROVISIONAL_FRESH_SECONDS - 1);
+    expect((await withSnapshotResult(key, load, opts)).recheckDue).toBe(true);
+
+    // The re-check ran and the value is still provisional: nothing is due.
+    advance(1);
+    expect((await withSnapshotResult(key, load, opts)).recheckDue).toBe(false);
+    advance(300);
+    expect((await withSnapshotResult(key, load, opts)).recheckDue).toBe(false);
+    expect(load).toHaveBeenCalledTimes(2);
+
+    // Settled values and "not found" never have a re-check due.
+    const settled = freshKey();
+    const done = async () => ({ activity: [1] });
+    expect((await withSnapshotResult(settled, done, opts)).recheckDue).toBe(
+      false,
+    );
+    const missing = freshKey();
+    const nothing = async () => null;
+    expect(
+      (
+        await withSnapshotResult<Repo | null>(missing, nothing, {
+          ...options<Repo | null>(),
+          provisional: (repo) => repo?.activity === null,
+        })
+      ).recheckDue,
+    ).toBe(false);
   });
 
   test("the quick re-check is back once a value has settled", async () => {

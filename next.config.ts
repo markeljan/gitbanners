@@ -119,6 +119,10 @@ const baseConfig: NextConfig = {
   cacheLife: {
     // GitHub data: fresh for 15 minutes, then served stale while it refreshes.
     github: { stale: 300, revalidate: 900, expire: 86_400 },
+    // "Not found": as long as the snapshot layer trusts a negative answer
+    // (`NEGATIVE_FRESH_SECONDS`), so the entry is not rewritten every minute
+    // with the same null.
+    missing: { stale: 300, revalidate: 300, expire: 3_600 },
   },
   images: {
     remotePatterns: [new URL("https://avatars.githubusercontent.com/**")],

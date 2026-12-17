@@ -15,7 +15,12 @@ function RepoLink({ repo }: { repo: RepoSummary }) {
   return (
     <li>
       {hasPageData(target) ? (
-        <Link href={bannerPath(target)} prefetch={false} className="gb-link">
+        <Link
+          href={bannerPath(target)}
+          prefetch={false}
+          rel="nofollow"
+          className="gb-link"
+        >
           {repo.owner}/{repo.name}
         </Link>
       ) : (
@@ -44,6 +49,7 @@ function PersonLinks({
             <Link
               href={ownerPath(person.login.toLowerCase())}
               prefetch={false}
+              rel="nofollow"
               className="gb-link"
             >
               {person.login}
@@ -61,7 +67,9 @@ function PersonLinks({
 /**
  * The facts block: what the banner shows, as text a search engine or an
  * agent can read, with links to the pages of related accounts and
- * repositories. Numbers in full.
+ * repositories. Numbers in full. The links are `nofollow`: they lead to
+ * on-demand pages outside the index, and a crawler following them from page
+ * to page would walk all of GitHub through the site (see `metadata.ts`).
  */
 export function Facts({ entity }: { entity: Entity }) {
   const facts = headlineFacts(entity);

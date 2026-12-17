@@ -30,10 +30,20 @@ export const CACHE = {
   document: { downstream: 0, edge: 900, swr: 86_400, sie: 604_800 },
   /** Unknown owner / repo: cacheable so typos do not hit GitHub repeatedly. */
   notFound: { downstream: 60, edge: 300, swr: 0, sie: 0 },
-  /** Rendered error cards for transient upstream failures. */
-  unavailable: { downstream: 0, edge: 30, swr: 0, sie: 0 },
-  /** Drawn while GitHub was still computing part of the data: look again soon. */
-  provisional: { downstream: 60, edge: 60, swr: 600, sie: 604_800 },
+  /**
+   * Rendered error cards for transient upstream failures. Only targets with
+   * no stored snapshot get here (anything seen in the last week is drawn
+   * from its snapshot), and the usual cause is GitHub's hourly rate limit:
+   * asking again within seconds cannot succeed and only re-runs the function.
+   */
+  unavailable: { downstream: 0, edge: 300, swr: 0, sie: 0 },
+  /**
+   * Drawn while GitHub was still computing part of the data. Statistics that
+   * are still missing a minute later usually stay missing (GitHub never
+   * computes them for many small repositories), so the CDN keeps the image
+   * for five minutes rather than one.
+   */
+  provisional: { downstream: 60, edge: 300, swr: 3_600, sie: 604_800 },
   /** Public JSON from the data API. */
   api: { downstream: 60, edge: 300, swr: 3_600, sie: 86_400 },
   /** Typeahead suggestions. */

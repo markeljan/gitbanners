@@ -199,6 +199,15 @@ describe("pageMetadata", () => {
     ).toBe("/vercel/next.js/contributors.png?size=og");
     expect(meta.robots).toEqual({ index: false, follow: true });
     expect(meta.alternates).toEqual({ canonical: "/vercel/next.js" });
+    expect(
+      pageMetadata({
+        path: "/someone",
+        title: "t",
+        description: "d",
+        noindex: true,
+        nofollow: true,
+      }).robots,
+    ).toEqual({ index: false, follow: false });
   });
 
   test("helpers", () => {

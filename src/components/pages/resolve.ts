@@ -136,7 +136,7 @@ export function targetKey(target: BannerTarget): string {
 /**
  * Targets whose pages belong in a search index: the showcase and the
  * bundled samples. Every other page is rendered on demand for whoever asks,
- * and is `noindex, follow`: thousands of near-identical generated pages are
+ * and is `noindex, nofollow`: thousands of near-identical generated pages are
  * a quality risk, see the SEO notes in the agent-readiness research.
  */
 export function indexedTargets(
