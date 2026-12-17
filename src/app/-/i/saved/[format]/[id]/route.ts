@@ -8,7 +8,7 @@
 import type { NextRequest } from "next/server";
 import { type ImageFormat, parseOptions } from "@/lib/banner";
 import { BANNER_ID_RE, getBanner, type SavedBanner } from "@/lib/db/banners";
-import { CACHE, entityCacheTag } from "@/lib/http/cache-headers";
+import { entityCacheTag, savedBannerPolicy } from "@/lib/http/cache-headers";
 import { methodNotAllowed, notFound } from "@/lib/http/problem";
 import { getEntitlements } from "@/lib/pro";
 import { FREE } from "@/lib/pro/entitlements";
@@ -109,7 +109,7 @@ export async function GET(
             rendered.options?.preset ?? banner.preset,
           ],
     download,
-    policy: entitlements.plan === "pro" ? CACHE.bannerPro : CACHE.banner,
+    policy: savedBannerPolicy(entitlements.plan),
   });
 }
 

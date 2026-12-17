@@ -3,7 +3,7 @@
  * and the studio can show the same numbers the API enforces.
  */
 export interface Entitlements {
-  plan: "free" | "pro";
+  plan: "free" | "pro" | "plus";
   /** How many banners the account may keep saved. */
   maxSavedBanners: number;
   /** May turn off the small site mark on saved banners. */
@@ -41,7 +41,22 @@ export const PRO: Entitlements = Object.freeze({
   refreshSeconds: 300,
 });
 
-/** The one place a Pro flag is turned into limits. */
-export function entitlementsFor(pro: boolean): Entitlements {
+/**
+ * Paying subscribers (`src/lib/billing`). Everything in Pro without the star,
+ * four times the saved banners and a one-minute edge refresh
+ * (`CACHE.bannerPlus`).
+ */
+export const PLUS: Entitlements = Object.freeze({
+  plan: "plus",
+  maxSavedBanners: 200,
+  canHideBrand: true,
+  canAnimate: true,
+  canSetDefault: true,
+  refreshSeconds: 60,
+});
+
+/** The one place the Pro and Plus flags are turned into limits. */
+export function entitlementsFor(pro: boolean, plus = false): Entitlements {
+  if (plus) return PLUS;
   return pro ? PRO : FREE;
 }

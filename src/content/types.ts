@@ -70,9 +70,9 @@ export interface FaqEntry {
 
 /** A plan on the pricing page, in the order it is shown. */
 export interface Plan {
-  id: "free" | "pro";
+  id: "free" | "pro" | "plus";
   name: string;
-  /** What it costs, as shown in large type: "$0", "One GitHub star". */
+  /** What it costs, as shown in large type: "$0", "One GitHub star", "$5 a month". */
   price: string;
   /** One line under the price. */
   summary: Inline;

@@ -1,5 +1,10 @@
 import { PRESETS, SIZES, THEMES } from "@/lib/banner";
-import { FREE, PRO } from "@/lib/pro/entitlements";
+import {
+  PLUS_PRICES,
+  plusPriceText,
+  yearlySavingMonths,
+} from "@/lib/billing/config";
+import { FREE, PLUS, PRO } from "@/lib/pro/entitlements";
 import { proRepoLink } from "@/lib/pro/repo";
 import { site } from "@/lib/site";
 import { edgeRefreshText, FACTS, quota } from "./facts";
@@ -51,6 +56,19 @@ export const PLANS: readonly Plan[] = [
       edgeRefreshText(),
     ],
   },
+  {
+    id: "plus",
+    name: "Plus",
+    price: `${PLUS_PRICES.month.label} a month`,
+    summary: `Or ${PLUS_PRICES.year.label} a year, ${yearlySavingMonths()} months free. For people and teams whose banners are part of their work.`,
+    features: [
+      "Everything in Pro, with no star needed.",
+      `Save up to ${PLUS.maxSavedBanners} banners instead of ${PRO.maxSavedBanners}.`,
+      `Saved banners are redrawn at the edge every ${duration(PLUS.refreshSeconds)} instead of every ${duration(PRO.refreshSeconds)}.`,
+      "Keeps GitBanners free for everyone else: the GitHub capacity and hosting behind every public banner are paid for by Plus.",
+      "Paid through Stripe. Switch between monthly and yearly or cancel any time from Manage subscription; a cancelled plan runs to the end of the period you paid for.",
+    ],
+  },
 ];
 
 /** How to unlock Pro, in order. */
@@ -72,9 +90,19 @@ export const PRO_STEPS: readonly Step[] = [
 /** Questions about price and plans. The site-wide FAQ is on the homepage. */
 export const PRICING_FAQ: readonly FaqEntry[] = [
   {
+    id: "why-plus",
+    question: "What does Plus add over Pro?",
+    answer: `Pro already unlocks every feature for one star. Plus is for accounts that keep many banners or need them current within a minute: ${PLUS.maxSavedBanners} saved banners instead of ${PRO.maxSavedBanners}, and an edge refresh every ${duration(PLUS.refreshSeconds)} instead of every ${duration(PRO.refreshSeconds)}. No star is needed. The GitHub data behind a banner refreshes every ${FACTS.dataRefreshMinutes} minutes on every plan.`,
+  },
+  {
+    id: "cancel-plus",
+    question: "What happens if I cancel Plus?",
+    answer: `Plus stays on until the end of the period you paid for. Then the account falls back to Pro if you starred the repository, or Free otherwise. Saved banners and their links stay; to save new ones you need fewer than your plan's limit. Deleting the account cancels the subscription at once.`,
+  },
+  {
     id: "really-free",
     question: "Is it really free?",
-    answer: `Yes. Banners, the API and the MCP server cost nothing and need no account. Pro costs one star on the repository, and nothing on this site can be bought: no payment details are ever asked for.`,
+    answer: `Yes. Banners, the API and the MCP server cost nothing and need no account, and Pro costs one star on the repository. Plus (${plusPriceText()}) is optional: it adds room and a faster refresh, and pays for the free tier.`,
   },
   {
     id: "remove-star",
@@ -95,7 +123,7 @@ export const PRICING_FAQ: readonly FaqEntry[] = [
   {
     id: "teams",
     question: "Can a team use it?",
-    answer: `Yes. Organization and repository banners are free for anyone, with no account, so a team can embed them right away. Pro belongs to one person: everyone who wants their own saved banners signs in and stars the repository. There is no shared team account.`,
+    answer: `Yes. Organization and repository banners are free for anyone, with no account, so a team can embed them right away. Pro and Plus belong to one person: one Plus account can keep up to ${PLUS.maxSavedBanners} banners for a whole team's repositories. There is no shared team account yet.`,
   },
 ];
 
@@ -128,51 +156,61 @@ function faqSections(): Section[] {
 /** The comparison table: one row per difference, Free next to Pro. */
 export const COMPARISON: Extract<Block, { type: "table" }> = {
   type: "table",
-  head: ["", "Free", "Pro"],
+  head: ["", "Free", "Pro", "Plus"],
   rows: [
-    ["Price", "$0", "One GitHub star"],
+    ["Price", "$0", "One GitHub star", plusPriceText()],
     [
       "Account",
       "None needed for banners. Sign in with GitHub to save them.",
       `Sign in with GitHub and star ${repo}`,
+      "Sign in with GitHub and subscribe",
     ],
     [
       `Live banners: all ${PRESETS.length} presets, ${sizeCount} sizes and ${THEMES.length} themes`,
       "Yes",
       "Yes",
+      "Yes",
     ],
-    ["SVG and PNG, custom colours and sizes", "Yes", "Yes"],
-    ["JSON API and MCP server, no key", "Yes", "Yes"],
+    ["SVG and PNG, custom colours and sizes", "Yes", "Yes", "Yes"],
+    ["JSON API and MCP server, no key", "Yes", "Yes", "Yes"],
     [
       "Saved banners with stable links",
       String(FREE.maxSavedBanners),
       String(PRO.maxSavedBanners),
+      String(PLUS.maxSavedBanners),
     ],
-    [`${site.name} mark on saved banners`, "Shown", "Can be hidden"],
-    ["Animated contribution graph (SVG)", "No", "Yes"],
-    ["Your own default banner at your profile URL", "No", "Yes"],
+    [
+      `${site.name} mark on saved banners`,
+      "Shown",
+      "Can be hidden",
+      "Can be hidden",
+    ],
+    ["Animated contribution graph (SVG)", "No", "Yes", "Yes"],
+    ["Your own default banner at your profile URL", "No", "Yes", "Yes"],
     [
       "Refresh of saved banners at the edge",
       `Every ${duration(FREE.refreshSeconds)}`,
       `Every ${duration(PRO.refreshSeconds)}`,
+      `Every ${duration(PLUS.refreshSeconds)}`,
     ],
     [
       "Refresh of the GitHub data behind a banner",
+      `Every ${FACTS.dataRefreshMinutes} minutes`,
       `Every ${FACTS.dataRefreshMinutes} minutes`,
       `Every ${FACTS.dataRefreshMinutes} minutes`,
     ],
   ],
 };
 
-const [free, pro] = PLANS;
+const [free, pro, plus] = PLANS;
 
 export const pricing: ContentPage = {
   path: "/pricing",
   title: "Pricing",
-  description: `${site.name} is free for public GitHub data. Pro costs one star on the repository: ${PRO.maxSavedBanners} saved banners, no brand mark, animated SVG, a shorter edge cache.`,
-  updated: "2026-11-13",
+  description: `${site.name} is free for public GitHub data. Pro costs one GitHub star. Plus, ${plusPriceText()}, keeps ${PLUS.maxSavedBanners} banners fresh every minute.`,
+  updated: "2026-12-17",
   heading: "Pricing",
-  lead: `Every banner, preset, size and theme is free and needs no account. Pro is not for sale: it costs one star on the ${site.name} repository.`,
+  lead: `Every banner, preset, size and theme is free and needs no account. Pro costs one star on the ${site.name} repository. Plus, ${plusPriceText()}, adds room and a one-minute refresh.`,
   sections: [
     { id: "plans", title: "Compare plans", blocks: [COMPARISON] },
     {
@@ -192,6 +230,14 @@ export const pricing: ContentPage = {
       ],
     },
     {
+      id: "plus",
+      title: "Plus",
+      blocks: [
+        { type: "p", text: `**${plus?.price}.** ${plus?.summary}` },
+        { type: "list", items: plus?.features ?? [] },
+      ],
+    },
+    {
       id: "unlock-pro",
       title: "How to unlock Pro",
       blocks: [stepsBlock()],
@@ -203,7 +249,7 @@ export const pricing: ContentPage = {
       blocks: [
         {
           type: "p",
-          text: "There are none. Nothing on this site can be bought, and no payment details are ever asked for.",
+          text: `Plus is the only paid plan: ${plusPriceText()}. Payment details are entered on Stripe's checkout page and never reach ${site.name}; the account keeps only a Stripe customer reference and the subscription's state.`,
         },
       ],
     },

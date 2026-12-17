@@ -103,6 +103,7 @@ const ANONYMOUS = {
   pro: false,
   entitlements: FREE,
   banners: { count: 0, max: 3 },
+  billing: { available: false, subscription: null },
 };
 
 describe("GET /api/me", () => {
@@ -131,6 +132,7 @@ describe("GET /api/me", () => {
       pro: false,
       entitlements: FREE,
       banners: { count: 1, max: 3 },
+      billing: { available: false, subscription: null },
     });
     // A cookie younger than a day is not re-issued.
     expect(cookies.written()).toEqual([]);

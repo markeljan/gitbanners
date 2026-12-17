@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { entitlementsFor, FREE, PRO } from "./entitlements";
+import { entitlementsFor, FREE, PLUS, PRO } from "./entitlements";
 
 test("free plan", () => {
   expect(FREE).toEqual({
@@ -23,9 +23,24 @@ test("pro plan", () => {
   });
 });
 
+test("plus plan", () => {
+  expect(PLUS).toEqual({
+    plan: "plus",
+    maxSavedBanners: 200,
+    canHideBrand: true,
+    canAnimate: true,
+    canSetDefault: true,
+    refreshSeconds: 60,
+  });
+  expect(Object.isFrozen(PLUS)).toBe(true);
+});
+
 test("entitlementsFor picks the plan", () => {
   expect(entitlementsFor(false)).toBe(FREE);
   expect(entitlementsFor(true)).toBe(PRO);
+  // A subscription wins with or without the star.
+  expect(entitlementsFor(false, true)).toBe(PLUS);
+  expect(entitlementsFor(true, true)).toBe(PLUS);
 });
 
 test("the shared plan objects cannot be modified by a caller", () => {

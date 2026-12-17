@@ -20,6 +20,12 @@
     }
   }
 
+  @media (min-width: 64rem) {
+    .gb-plans {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
   .gb-plan {
     display: flex;
     flex-direction: column;

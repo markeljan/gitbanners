@@ -14,6 +14,8 @@
  *   banner:{bannerId}    SavedBanner
  *   user:{id}:banners    sorted set  member = bannerId, score = updatedAt (ms)
  *   snap:{key}           Snapshot    expiring cache of the GitHub data layer
+ *   billing:{id}         Billing     Plus subscription state (src/lib/billing)
+ *   stripe:customer:{c}  {userId}    Stripe customer -> user
  *   rl:{policy}:…        owned by the rate limiter
  *
  * The Upstash implementation prefixes every key with a namespace so preview
@@ -134,4 +136,8 @@ export const keys = {
   banner: (id: string) => `banner:${id}`,
   userBanners: (userId: string) => `user:${userId}:banners`,
   snapshot: (key: string) => `snap:${key}`,
+  /** Plus subscription of a user (`src/lib/billing`). */
+  billing: (userId: string) => `billing:${userId}`,
+  /** Stripe customer id -> user id, for webhooks without metadata. */
+  stripeCustomer: (customerId: string) => `stripe:customer:${customerId}`,
 } as const;
