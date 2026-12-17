@@ -20,6 +20,17 @@
 import { execFileSync } from "node:child_process";
 import { getInstallationToken, hasAppConfig } from "./app-auth";
 
+/**
+ * True inside `next build`. The build never calls GitHub: prerendered pages
+ * are drawn from the bundled samples (as on a CI runner without a token) and
+ * refreshed from GitHub at runtime. Next records any error thrown inside a
+ * `'use cache'` function as a render error, so a throttled or refused token
+ * during the build would otherwise fail the whole deployment.
+ */
+function building(): boolean {
+  return process.env.NEXT_PHASE === "phase-production-build";
+}
+
 /** `undefined` = not looked up yet, `null` = looked up and unavailable. */
 let cliToken: string | null | undefined;
 
@@ -45,6 +56,7 @@ function readCliToken(): string | null {
  * `production` nor `test`, `gh auth token` is consulted once per process.
  */
 export function getServerToken(): string | null {
+  if (building()) return null;
   const fromEnv = process.env.GITHUB_TOKEN?.trim();
   if (fromEnv) return fromEnv;
   const mode = process.env.NODE_ENV;
@@ -60,6 +72,7 @@ export function getServerToken(): string | null {
  * token, `GITHUB_TOKEN` takes over, so a broken app never takes the site down.
  */
 export async function resolveServerToken(): Promise<string | null> {
+  if (building()) return null;
   return (await getInstallationToken()) ?? getServerToken();
 }
 
@@ -68,5 +81,6 @@ export async function resolveServerToken(): Promise<string | null> {
  * degrades to bundled samples and the tokenless fallback (`fallback.ts`).
  */
 export function hasGitHubToken(): boolean {
+  if (building()) return false;
   return hasAppConfig() || getServerToken() !== null;
 }

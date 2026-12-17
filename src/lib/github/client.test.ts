@@ -317,6 +317,16 @@ describe("rate limits", () => {
   const resetIn = (seconds: number) =>
     String(Math.floor(NOW.getTime() / 1000) + seconds);
 
+  test("primary, GraphQL: an untyped 'already exceeded' message", async () => {
+    serve(
+      json({
+        errors: [{ message: "API rate limit already exceeded for user ID 1." }],
+      }),
+    );
+    const error = await failure(graphql(QUERY, {}, { token: freshToken() }));
+    expect(error.code).toBe("rate_limited");
+  });
+
   test("primary, GraphQL: HTTP 200 with a RATE_LIMITED error", async () => {
     setSystemTime(NOW);
     serve(
