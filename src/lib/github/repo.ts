@@ -36,7 +36,7 @@ import {
   repoPath,
 } from "./rest-data";
 import { isValidLogin, isValidRepoName, type Repo } from "./schema";
-import { getServerToken } from "./token";
+import { hasGitHubToken } from "./token";
 
 /**
  * Contributors requested per repository. More than the 30 we keep, because
@@ -118,7 +118,7 @@ export async function fetchRepo(
   opts: FetchOptions = {},
 ): Promise<Repo | null> {
   if (!isValidLogin(owner) || !isValidRepoName(name)) return null;
-  if (!opts.token && !getServerToken()) {
+  if (!opts.token && !hasGitHubToken()) {
     throw new GitHubError(
       "unavailable",
       "Repository data needs a GitHub token (set GITHUB_TOKEN)",

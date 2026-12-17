@@ -86,7 +86,7 @@ import {
   type Org,
   type Owner,
 } from "./schema";
-import { getServerToken } from "./token";
+import { hasGitHubToken } from "./token";
 
 /** Options accepted by every fetcher of the data layer. */
 export interface FetchOptions {
@@ -156,7 +156,7 @@ function toRequest(login: string, opts: FetchOptions): OwnerRequest | null {
 }
 
 function hasToken(opts: FetchOptions): boolean {
-  return Boolean(opts.token || getServerToken());
+  return Boolean(opts.token || hasGitHubToken());
 }
 
 async function fetchCore(request: OwnerRequest): Promise<RawOwnerCore | null> {

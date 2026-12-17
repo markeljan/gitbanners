@@ -16,7 +16,7 @@ import { isPresent } from "./present";
 import { SEARCH_OWNERS, SEARCH_REPOS } from "./queries";
 import { decode, SearchOwnersDataSchema, SearchReposDataSchema } from "./raw";
 import type { Suggestion } from "./schema";
-import { getServerToken } from "./token";
+import { hasGitHubToken } from "./token";
 
 /** Shortest text that is searched: GitHub does no prefix matching below it. */
 export const MIN_SEARCH_LENGTH = 2;
@@ -141,7 +141,7 @@ export async function searchGitHub(
 ): Promise<Suggestion[]> {
   const parsed = parseSearchQuery(query);
   if (!parsed) return [];
-  if (!opts.token && !getServerToken()) return [];
+  if (!opts.token && !hasGitHubToken()) return [];
   const transport: SearchOptions = { token: opts.token, signal: opts.signal };
   const suggestions =
     parsed.kind === "owners"

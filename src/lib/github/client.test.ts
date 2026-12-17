@@ -703,3 +703,59 @@ describe("lastPage", () => {
     expect(lastPage(null)).toBeNull();
   });
 });
+
+describe("fewer requests with the server credential", () => {
+  test("REST sends the remembered ETag and serves a 304 from memory", async () => {
+    process.env.GITHUB_TOKEN = freshToken();
+    const path = `/users/etag-${run}`;
+    let calls = 0;
+    const github = fakeGitHub({
+      rest: [
+        [
+          /^\/users\/etag-/,
+          (call) => {
+            calls += 1;
+            if (call.headers.get("if-none-match") === '"v1"') {
+              return new Response(null, { status: 304 });
+            }
+            return json({ login: "a" }, { headers: { etag: '"v1"' } });
+          },
+        ],
+      ],
+    });
+    fake = github;
+    const first = await rest(path);
+    const second = await rest(path);
+    expect(first).toEqual({ status: 200, data: { login: "a" }, link: null });
+    expect(second).toEqual(first);
+    expect(calls).toBe(2);
+    expect(github.calls[0]?.headers.has("if-none-match")).toBe(false);
+    expect(github.calls[1]?.headers.get("if-none-match")).toBe('"v1"');
+  });
+
+  test("a user token never sends or fills the shared ETag memory", async () => {
+    const path = `/users/etag-user-${run}`;
+    const github = fakeGitHub({
+      rest: [[/.*/, json({ ok: 1 }, { headers: { etag: '"u"' } })]],
+    });
+    fake = github;
+    await rest(path, { token: freshToken() });
+    await rest(path, { token: freshToken() });
+    expect(github.calls.some((c) => c.headers.has("if-none-match"))).toBe(
+      false,
+    );
+  });
+
+  test("identical concurrent requests share one round trip", async () => {
+    process.env.GITHUB_TOKEN = freshToken();
+    const github = serve({ data: { ok: true } });
+    const [a, b] = await Promise.all([
+      graphql(QUERY, { n: 1 }),
+      graphql(QUERY, { n: 1 }),
+    ]);
+    expect(a).toEqual(b);
+    expect(github.calls).toHaveLength(1);
+    await Promise.all([rest("/coalesce"), rest("/coalesce")]);
+    expect(github.calls).toHaveLength(2);
+  });
+});

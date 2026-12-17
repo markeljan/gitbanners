@@ -16,7 +16,7 @@ import { isGitHubError } from "./errors";
 import { STARGAZERS } from "./queries";
 import { decode, StargazersDataSchema } from "./raw";
 import { isValidLogin, isValidRepoName } from "./schema";
-import { getServerToken } from "./token";
+import { resolveServerToken } from "./token";
 
 /**
  * - `starred`: the user is in the stargazer list.
@@ -99,7 +99,7 @@ export async function findStargazer(
   userId: number,
   opts: FindStargazerOptions = {},
 ): Promise<StargazerVerdict> {
-  const token = opts.token || getServerToken();
+  const token = opts.token || (await resolveServerToken());
   if (
     !token ||
     !Number.isSafeInteger(userId) ||
