@@ -43,6 +43,8 @@ export interface PageMetadataInput {
   markdown?: boolean;
   /** Keep the page out of search indexes (it stays crawlable). */
   noindex?: boolean;
+  /** Ask crawlers not to follow the page's links either. */
+  nofollow?: boolean;
   keywords?: readonly string[];
 }
 
@@ -85,8 +87,6 @@ export function pageMetadata(input: PageMetadataInput): Metadata {
       description: input.description,
       images: [{ url: image, alt: banner.alt }],
     },
-    robots: input.noindex
-      ? { index: false, follow: true }
-      : { index: true, follow: true },
+    robots: { index: !input.noindex, follow: !input.nofollow },
   };
 }

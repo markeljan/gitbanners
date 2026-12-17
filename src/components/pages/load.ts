@@ -27,7 +27,7 @@ export interface LoadedPage {
   preset: BannerPreset;
   /** Canonical, site-relative path. */
   path: string;
-  /** In the search index (showcase and samples), or `noindex, follow`. */
+  /** In the search index (showcase and samples), or `noindex, nofollow`. */
   indexed: boolean;
 }
 

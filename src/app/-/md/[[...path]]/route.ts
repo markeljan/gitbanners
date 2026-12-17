@@ -144,6 +144,10 @@ export async function GET(
       ),
       cache: CACHE.document,
       tags: targetCacheTags(banner.target),
+      // The HTML page is the canonical one, and the links in this document
+      // lead to more on-demand pages: a crawler should read it, not spider
+      // GitHub through it (the HTML page says the same for the long tail).
+      headers: { "X-Robots-Tag": "noindex, nofollow" },
     });
   } catch (caught) {
     const error =
@@ -160,9 +164,12 @@ export async function GET(
       });
     }
     if (error) {
-      const wait = error.retryAfter ?? 30;
+      const wait = error.retryAfter ?? CACHE.unavailable.edge;
       return markdown(unavailableDocument(requested, wait), {
         status: 503,
+        // Like the image card: a crawler retrying at once cannot succeed
+        // and would only run the function again.
+        cache: CACHE.unavailable,
         headers: { "Retry-After": String(wait) },
       });
     }
