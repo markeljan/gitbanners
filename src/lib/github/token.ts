@@ -1,7 +1,8 @@
 /**
  * Server credential for the GitHub API.
  *
- * Production reads `GITHUB_TOKEN` and nothing else. In local development the
+ * Production prefers a GitHub App (`GITHUB_APP_*`, see `app-auth.ts` and
+ * docs/github-app.md) and otherwise reads `GITHUB_TOKEN`. In local development the
  * GitHub CLI's token is used as a fallback so `bun dev` and the scripts work
  * with zero configuration. Unit tests never shell out: they must behave the
  * same on a laptop with `gh` signed in and on a CI runner without it.
@@ -17,6 +18,7 @@
  * nobody with a banner cannot leak anything.
  */
 import { execFileSync } from "node:child_process";
+import { getInstallationToken, hasAppConfig } from "./app-auth";
 
 /** `undefined` = not looked up yet, `null` = looked up and unavailable. */
 let cliToken: string | null | undefined;
@@ -52,9 +54,19 @@ export function getServerToken(): string | null {
 }
 
 /**
+ * The credential every server request uses: a GitHub App installation token
+ * when an app is configured (`app-auth.ts`), so banner traffic has its own
+ * rate limit, otherwise {@link getServerToken}. When the app cannot issue a
+ * token, `GITHUB_TOKEN` takes over, so a broken app never takes the site down.
+ */
+export async function resolveServerToken(): Promise<string | null> {
+  return (await getInstallationToken()) ?? getServerToken();
+}
+
+/**
  * Whether authenticated requests are possible. When false the data layer
  * degrades to bundled samples and the tokenless fallback (`fallback.ts`).
  */
 export function hasGitHubToken(): boolean {
-  return getServerToken() !== null;
+  return hasAppConfig() || getServerToken() !== null;
 }

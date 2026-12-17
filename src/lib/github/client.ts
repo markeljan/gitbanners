@@ -19,9 +19,13 @@
  */
 import { z } from "zod";
 import { GitHubError } from "./errors";
-import { getServerToken } from "./token";
+import { resolveServerToken } from "./token";
 
-export { getServerToken, hasGitHubToken } from "./token";
+export {
+  getServerToken,
+  hasGitHubToken,
+  resolveServerToken,
+} from "./token";
 
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2026-03-10";
@@ -438,12 +442,32 @@ export async function graphql<T = unknown>(
   variables: Record<string, unknown>,
   opts: RequestOptions = {},
 ): Promise<GraphQLResult<T>> {
-  const token = opts.token || getServerToken();
+  if (opts.token) return graphqlOnce<T>(query, variables, opts);
+  // Concurrent identical queries with the server's credentials share one
+  // request: a burst of uncached views of one banner asks GitHub once.
+  const key = `${query}\n${JSON.stringify(variables)}`;
+  const running = graphqlInFlight.get(key);
+  if (running) return running as Promise<GraphQLResult<T>>;
+  const request = graphqlOnce<T>(query, variables, opts).finally(() => {
+    graphqlInFlight.delete(key);
+  });
+  graphqlInFlight.set(key, request);
+  return request;
+}
+
+const graphqlInFlight = new Map<string, Promise<GraphQLResult<unknown>>>();
+
+async function graphqlOnce<T>(
+  query: string,
+  variables: Record<string, unknown>,
+  opts: RequestOptions,
+): Promise<GraphQLResult<T>> {
+  const token = opts.token || (await resolveServerToken());
   if (!token) {
     // GraphQL has no anonymous access (HTTP 403, x-ratelimit-limit: 0).
     throw new GitHubError(
       "unavailable",
-      "No GitHub token is configured (set GITHUB_TOKEN)",
+      "No GitHub token is configured (set GITHUB_APP_* or GITHUB_TOKEN)",
     );
   }
   return guarded(limitKey("graphql", token), async () => {
@@ -515,20 +539,74 @@ export async function rest<T = unknown>(
     // The Authorization header must never travel to another origin.
     throw new GitHubError("invalid", "REST paths must start with a single /");
   }
-  const token = opts.token || getServerToken();
+  // Only answers to the server's own credentials are shared: a user token
+  // may see what nobody else should.
+  if (opts.token) return restOnce<T>(path, opts.token, opts, false);
+  const token = await resolveServerToken();
+  const key = `${token ? "server" : "anonymous"} ${path}`;
+  const running = restInFlight.get(key);
+  if (running) return running as Promise<RestResult<T>>;
+  const request = restOnce<T>(path, token, opts, true).finally(() => {
+    restInFlight.delete(key);
+  });
+  restInFlight.set(key, request);
+  return request;
+}
+
+/** Concurrent identical server GETs share one request. */
+const restInFlight = new Map<string, Promise<RestResult<unknown>>>();
+
+/** Upper bound on remembered ETags (LRU by insertion order). */
+const MAX_ETAGS = 500;
+/** path -> last 200 answer and its ETag, for conditional requests. */
+const etags = new Map<
+  string,
+  { etag: string; data: unknown; link: string | null }
+>();
+
+/**
+ * One GET. With `conditional`, a remembered ETag is sent as `If-None-Match`:
+ * GitHub answers an unchanged resource with 304, which does not count
+ * against the rate limit, and the remembered body is returned as a 200.
+ */
+async function restOnce<T>(
+  path: string,
+  token: string | null,
+  opts: RequestOptions,
+  conditional: boolean,
+): Promise<RestResult<T>> {
   return guarded(limitKey("rest", token), async () => {
+    const remembered = conditional ? etags.get(path) : undefined;
+    const headers = requestHeaders(token);
+    if (remembered) headers["If-None-Match"] = remembered.etag;
     const received = await send(
       `${API_ORIGIN}${path}`,
-      { method: "GET", headers: requestHeaders(token) },
+      { method: "GET", headers },
       opts,
     );
     const { status } = received;
+    if (status === 304 && remembered) {
+      // Refresh its place in the LRU.
+      etags.delete(path);
+      etags.set(path, remembered);
+      return { status: 200, data: remembered.data as T, link: remembered.link };
+    }
     const link = received.headers.get("link");
     if (status === 202 || status === 204 || status === 404) {
       return { status, data: null, link };
     }
     if (status < 200 || status >= 300) throw httpError(received);
-    return { status, data: parseJson(received) as T, link };
+    const data = parseJson(received) as T;
+    const etag = received.headers.get("etag");
+    if (conditional && etag && status === 200) {
+      etags.delete(path);
+      if (etags.size >= MAX_ETAGS) {
+        const oldest = etags.keys().next().value;
+        if (oldest !== undefined) etags.delete(oldest);
+      }
+      etags.set(path, { etag, data, link });
+    }
+    return { status, data, link };
   });
 }
 
