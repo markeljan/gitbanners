@@ -19,6 +19,10 @@ import {
   refreshSessionCookie,
   withUser,
 } from "@/lib/auth/session";
+import { billingAvailable } from "@/lib/billing/available";
+import { isActiveStatus, stripeKey } from "@/lib/billing/config";
+import { cancelSubscription } from "@/lib/billing/stripe";
+import { getBillingState } from "@/lib/billing/subscription";
 import { countBanners } from "@/lib/db/banners";
 import { deleteUser, getUser } from "@/lib/db/users";
 import {
@@ -27,8 +31,8 @@ import {
   REGISTERED_LOGINS_CACHE_TAG,
 } from "@/lib/http/cache-headers";
 import { methodGuards, unavailable } from "@/lib/http/problem";
-import { entitlementsFor, FREE, getProStatus } from "@/lib/pro";
-import { StoreUnavailableError } from "@/lib/store";
+import { entitlementsFor, FREE, getPlus, getProStatus } from "@/lib/pro";
+import { getStore, keys, StoreUnavailableError } from "@/lib/store";
 
 const HEADERS = { ...PRIVATE_NO_STORE, Vary: "Cookie" };
 
@@ -48,6 +52,7 @@ function anonymous(): Response {
       pro: false,
       entitlements: FREE,
       banners: { count: 0, max: FREE.maxSavedBanners },
+      billing: { available: billingAvailable(), subscription: null },
     },
     { headers: HEADERS },
   );
@@ -65,10 +70,12 @@ export async function GET(): Promise<Response> {
       await clearSessionCookie();
       return anonymous();
     }
-    const [status, count] = await Promise.all([
+    const [status, count, plus] = await Promise.all([
       getProStatus(user.id),
       countBanners(user.id),
+      getPlus(user.id),
     ]);
+    const billing = await getBillingState(user.id).catch(() => null);
     // Sliding expiry, and the place a renamed login or new avatar reaches the
     // cookie.
     await refreshSessionCookie({
@@ -77,7 +84,7 @@ export async function GET(): Promise<Response> {
       name: user.name,
       avatarUrl: user.avatarUrl,
     });
-    const entitlements = entitlementsFor(status.pro);
+    const entitlements = entitlementsFor(status.pro, plus);
     return Response.json(
       {
         user: {
@@ -86,9 +93,21 @@ export async function GET(): Promise<Response> {
           name: user.name,
           avatarUrl: user.avatarUrl,
         },
-        pro: status.pro,
+        // Plus includes everything in Pro.
+        pro: status.pro || plus,
         entitlements,
         banners: { count, max: entitlements.maxSavedBanners },
+        billing: {
+          available: billingAvailable(),
+          subscription: billing
+            ? {
+                status: billing.status,
+                interval: billing.interval,
+                cancelAtPeriodEnd: billing.cancelAtPeriodEnd,
+                periodEnd: billing.periodEnd,
+              }
+            : null,
+        },
       },
       { headers: HEADERS },
     );
@@ -104,6 +123,27 @@ export async function GET(): Promise<Response> {
 
 export async function DELETE(request: Request): Promise<Response> {
   return withUser(request, { policy: "mutations" }, async ({ user }) => {
+    // A deleted account must not keep paying: end the subscription first, and
+    // keep the account if Stripe cannot be reached.
+    const billing = await getBillingState(user.id);
+    if (billing?.subscriptionId && isActiveStatus(billing.status)) {
+      try {
+        if (!stripeKey()) throw new Error("billing not configured");
+        await cancelSubscription(billing.subscriptionId);
+      } catch {
+        return unavailable(60, {
+          detail:
+            "Your Plus subscription could not be cancelled, so the account was kept. Try again in a minute, or cancel it from Manage subscription first.",
+          instance: "/api/me",
+          headers: HEADERS,
+        });
+      }
+    }
+    const store = getStore();
+    await store.del([
+      keys.billing(user.id),
+      ...(billing ? [keys.stripeCustomer(billing.customerId)] : []),
+    ]);
     const bannerIds = await deleteUser(user.id);
     await clearSessionCookie();
     // Cached images must not outlive the account they belonged to.

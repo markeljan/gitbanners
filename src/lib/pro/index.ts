@@ -8,6 +8,7 @@
  */
 import "server-only";
 import { hasStarred } from "@/lib/auth/github";
+import { hasPlus } from "@/lib/billing/subscription";
 import { getUser } from "@/lib/db/users";
 import { forbidden, type ProblemOverrides } from "@/lib/http/problem";
 import { getStore, keys, type Store } from "@/lib/store";
@@ -305,11 +306,26 @@ export async function getProStatus(
   return check;
 }
 
-/** What the user's plan allows right now. */
+/**
+ * Whether the user pays for Plus. Never throws: a store or Stripe failure
+ * counts as "no subscription seen", and the star-based plan still applies.
+ */
+export async function getPlus(
+  userId: string,
+  deps?: Partial<ProDeps>,
+): Promise<boolean> {
+  return hasPlus(userId, deps?.store ? { store: deps.store } : {}).catch(
+    () => false,
+  );
+}
+
+/** What the user's plan allows right now: Plus, else Pro, else Free. */
 export async function getEntitlements(
   userId: string,
   deps?: Partial<ProDeps>,
 ): Promise<Entitlements> {
+  const plus = await getPlus(userId, deps);
+  if (plus) return entitlementsFor(true, true);
   return entitlementsFor((await getProStatus(userId, deps)).pro);
 }
 
@@ -333,6 +349,7 @@ export {
   type Entitlements,
   entitlementsFor,
   FREE,
+  PLUS,
   PRO,
 } from "./entitlements";
 export {

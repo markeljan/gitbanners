@@ -12,6 +12,7 @@ import { PLANS, PRICING_FAQ, PRO_STEPS, pricing } from "@/content/pricing";
 import type { Plan, Section } from "@/content/types";
 import { markdownPath } from "@/lib/agent/metadata";
 import { PlanAction } from "./plan-action";
+import { PlusAction } from "./plus-action";
 
 function section(id: string): Section {
   const found = pricing.sections.find((entry) => entry.id === id);
@@ -44,6 +45,8 @@ function PlanCard({ plan }: { plan: Plan }) {
       <div className="gb-plan-foot">
         {plan.id === "pro" ? (
           <PlanAction />
+        ) : plan.id === "plus" ? (
+          <PlusAction />
         ) : (
           <Button label="Make a banner" href="/studio" width="100%" />
         )}
@@ -61,7 +64,7 @@ function SectionHeading({ id }: { id: string }) {
 }
 
 /**
- * /pricing: the two plans side by side, how to unlock Pro, the comparison
+ * /pricing: the three plans side by side, how to unlock Pro, the comparison
  * table and the pricing questions. Rendered from the same objects as
  * /pricing.md; only the Pro plan's button depends on the visitor, after
  * hydration.

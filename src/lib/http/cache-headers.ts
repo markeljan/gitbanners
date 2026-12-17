@@ -26,6 +26,8 @@ export const CACHE = {
   banner: { downstream: 600, edge: 900, swr: 86_400, sie: 604_800 },
   /** Saved Pro banners are redrawn sooner at the edge (from the same data). */
   bannerPro: { downstream: 120, edge: 300, swr: 3_600, sie: 604_800 },
+  /** Saved Plus banners: redrawn every minute at the edge. */
+  bannerPlus: { downstream: 60, edge: 60, swr: 3_600, sie: 604_800 },
   /** Markdown and other negotiated documents. */
   document: { downstream: 0, edge: 900, swr: 86_400, sie: 604_800 },
   /** Unknown owner / repo: cacheable so typos do not hit GitHub repeatedly. */
@@ -49,6 +51,12 @@ export const CACHE = {
   /** Typeahead suggestions. */
   search: { downstream: 300, edge: 900, swr: 86_400, sie: 86_400 },
 } as const satisfies Record<string, CachePolicy>;
+
+/** Edge policy of a saved banner by its owner's plan. */
+export function savedBannerPolicy(plan: "free" | "pro" | "plus"): CachePolicy {
+  if (plan === "plus") return CACHE.bannerPlus;
+  return plan === "pro" ? CACHE.bannerPro : CACHE.banner;
+}
 
 const TAG_MAX_BYTES = 256;
 

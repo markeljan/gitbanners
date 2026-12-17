@@ -73,13 +73,14 @@ export const privacy: ContentPage = {
           items: [
             "Your numeric GitHub id, login, display name and avatar URL.",
             "Whether the account has Pro, and when that was last checked.",
+            "For Plus subscribers: the Stripe customer and subscription ids, the subscription's status, interval and renewal date.",
             "The banners you saved: a name, the target, the preset and the options.",
             "When the account and each banner were created and last changed.",
           ],
         },
         {
           type: "p",
-          text: "No email address, no password, no repository access and no payment details are collected.",
+          text: "No password and no repository access are collected. Payment details for Plus are entered on Stripe's checkout page and handled by Stripe under its own privacy policy; they never reach this site.",
         },
       ],
     },

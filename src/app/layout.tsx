@@ -10,6 +10,7 @@ import { SiteHeader } from "@/components/site/site-header";
 import { DEFAULT_MODE, themeInitScript } from "@/components/theme";
 import { WebMcp } from "@/lib/agent/webmcp";
 import { githubSignInAvailable } from "@/lib/auth/env";
+import { billingAvailable } from "@/lib/billing/available";
 import { proRepoLink } from "@/lib/pro/repo";
 import { site } from "@/lib/site";
 
@@ -90,6 +91,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           account={{
             signInAvailable: githubSignInAvailable(),
             proRepo: proRepoLink(),
+            billingAvailable: billingAvailable(),
           }}
         >
           <a href="#main" className="gb-skip-link">

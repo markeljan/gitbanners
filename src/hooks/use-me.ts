@@ -15,12 +15,23 @@ export interface SessionUser {
   avatarUrl: string;
 }
 
+/** The Plus subscription as `/api/me` reports it. */
+export interface MeSubscription {
+  status: string;
+  interval: "month" | "year" | null;
+  cancelAtPeriodEnd: boolean;
+  /** Epoch seconds. */
+  periodEnd: number | null;
+}
+
 /** Body of `GET /api/me`. */
 export interface Me {
   user: SessionUser | null;
   pro: boolean;
   entitlements: Entitlements;
   banners: { count: number; max: number };
+  /** Absent in bodies from before Plus existed. */
+  subscription: MeSubscription | null;
 }
 
 export const ME_KEY = "/api/me";
@@ -66,7 +77,7 @@ function parseUser(value: unknown): SessionUser | null {
 function parseEntitlements(value: unknown): Entitlements {
   if (
     !isRecord(value) ||
-    !(value.plan === "free" || value.plan === "pro") ||
+    !(value.plan === "free" || value.plan === "pro" || value.plan === "plus") ||
     !isCount(value.maxSavedBanners) ||
     typeof value.canHideBrand !== "boolean" ||
     typeof value.canAnimate !== "boolean" ||
@@ -105,6 +116,22 @@ export function parseMe(body: unknown): Me {
     pro: body.pro,
     entitlements: parseEntitlements(body.entitlements),
     banners: { count: banners.count, max: banners.max },
+    subscription: parseSubscription(body.billing),
+  };
+}
+
+function parseSubscription(billing: unknown): MeSubscription | null {
+  if (!isRecord(billing) || !isRecord(billing.subscription)) return null;
+  const value = billing.subscription;
+  if (typeof value.status !== "string") return null;
+  return {
+    status: value.status,
+    interval:
+      value.interval === "month" || value.interval === "year"
+        ? value.interval
+        : null,
+    cancelAtPeriodEnd: value.cancelAtPeriodEnd === true,
+    periodEnd: isCount(value.periodEnd) ? value.periodEnd : null,
   };
 }
 
@@ -126,6 +153,8 @@ export interface UseMeResult {
   entitlements: Entitlements;
   /** Saved banners in use and allowed. */
   banners: { count: number; max: number };
+  /** The Plus subscription, active or not, when there is one. */
+  subscription: MeSubscription | null;
   /**
    * Why `/api/me` failed (an `ApiProblem` from `fetchJson`), while the hint
    * cookie exists. `status` is `anonymous` then: the session is unknown, not
@@ -162,6 +191,7 @@ export function useMe(): UseMeResult {
     pro: data?.pro ?? false,
     entitlements: data?.entitlements ?? FREE,
     banners: data?.banners ?? { count: 0, max: FREE.maxSavedBanners },
+    subscription: data?.subscription ?? null,
     error: hinted ? error : undefined,
     refresh: () => {
       void mutate();

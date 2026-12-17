@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { FREE, PRO } from "@/lib/pro/entitlements";
+import { FREE, PLUS, PRO } from "@/lib/pro/entitlements";
 import { hasSessionHint, parseMe } from "./use-me";
 
 describe("hasSessionHint", () => {
@@ -54,6 +54,39 @@ describe("parseMe", () => {
     expect(me.user).toBeNull();
     expect(me.entitlements.plan).toBe("free");
   });
+  test("reads a Plus subscription", () => {
+    const me = parseMe({
+      user: { id: "7", login: "a", name: null, avatarUrl: "" },
+      pro: true,
+      entitlements: PLUS,
+      banners: { count: 0, max: 200 },
+      billing: {
+        available: true,
+        subscription: {
+          status: "active",
+          interval: "year",
+          cancelAtPeriodEnd: false,
+          periodEnd: 1_900_000_000,
+        },
+      },
+    });
+    expect(me.entitlements.plan).toBe("plus");
+    expect(me.subscription).toEqual({
+      status: "active",
+      interval: "year",
+      cancelAtPeriodEnd: false,
+      periodEnd: 1_900_000_000,
+    });
+  });
+  test("a body without billing has no subscription", () => {
+    const me = parseMe({
+      user: null,
+      pro: false,
+      entitlements: FREE,
+      banners: { count: 0, max: 3 },
+    });
+    expect(me.subscription).toBeNull();
+  });
   test("rejects a problem document", () => {
     expect(() =>
       parseMe({ status: 503, code: "unavailable", title: "Unavailable" }),
@@ -94,6 +127,7 @@ describe("parseMe", () => {
       "banners",
       "entitlements",
       "pro",
+      "subscription",
       "user",
     ]);
     expect(me.user).toEqual({ id: "1", login: "a", name: null, avatarUrl: "" });

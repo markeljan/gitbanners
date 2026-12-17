@@ -86,7 +86,7 @@ export async function POST(request: Request): Promise<Response> {
             code: "banner_limit_reached",
             title: "Saved banner limit reached",
             resolution:
-              entitlements.plan === "pro"
+              entitlements.plan !== "free"
                 ? "Delete a saved banner to make room."
                 : `Delete a saved banner, or star ${proRepoSlug()} on GitHub and sign in again to unlock Pro.`,
             extra: {

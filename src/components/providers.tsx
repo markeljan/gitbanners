@@ -81,6 +81,11 @@ export interface AccountConfig {
   signInAvailable: boolean;
   /** The repository whose star unlocks Pro, the one the server checks. */
   proRepo: ProRepoLink;
+  /**
+   * Whether Plus can be bought here (`billingAvailable()`). When it cannot,
+   * the Plus plan says "Coming soon" instead of offering a checkout.
+   */
+  billingAvailable: boolean;
 }
 
 const AccountConfigContext = createContext<AccountConfig | null>(null);
@@ -96,6 +101,11 @@ function useAccountConfig(): AccountConfig {
 /** False when this deployment cannot sign anyone in. */
 export function useSignInAvailable(): boolean {
   return useAccountConfig().signInAvailable;
+}
+
+/** False when Plus cannot be bought on this deployment. */
+export function useBillingAvailable(): boolean {
+  return useAccountConfig().billingAvailable;
 }
 
 /**
