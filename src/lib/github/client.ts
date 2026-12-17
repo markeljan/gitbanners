@@ -143,7 +143,8 @@ const FORBIDDEN_TYPES: ReadonlySet<string> = new Set([
   "INSUFFICIENT_SCOPES",
 ]);
 const SECONDARY_LIMIT_RE = /secondary rate limit|abuse detection/i;
-const PRIMARY_LIMIT_RE = /rate limit exceeded/i;
+// "API rate limit exceeded" and "API rate limit already exceeded".
+const PRIMARY_LIMIT_RE = /rate limit (?:already )?exceeded/i;
 /** GitHub's messages can be long (a scope error lists every scope). */
 const MAX_MESSAGE_LENGTH = 300;
 

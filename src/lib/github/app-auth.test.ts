@@ -183,3 +183,18 @@ describe("installation token", () => {
     }
   });
 });
+
+describe("during next build", () => {
+  test("no credential is used, so prerendering never calls GitHub", async () => {
+    process.env.GITHUB_TOKEN = "pat";
+    configureApp();
+    process.env.NEXT_PHASE = "phase-production-build";
+    try {
+      expect(hasGitHubToken()).toBe(false);
+      expect(await resolveServerToken()).toBeNull();
+    } finally {
+      delete process.env.NEXT_PHASE;
+    }
+    expect(hasGitHubToken()).toBe(true);
+  });
+});
